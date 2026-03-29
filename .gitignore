@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.env
+venv/
+.venv/
+
+# Large data files - never commit these to GitHub
+data/raw/*.csv
+data/raw/*.txt
+data/processed/*.csv
+
+# Trained models - too large for GitHub
+outputs/models/*.pkl
+
+# Logs
+outputs/firewall.log
+outputs/firewall_decisions.csv
+
+# OS files
+.DS_Store
+Thumbs.db

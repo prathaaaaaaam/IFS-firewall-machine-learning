@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Intelligent Firewall System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #050810;
+  --surface:  #0b0f1a;
+  --panel:    #0f1520;
+  --border:   #1a2540;
+  --cyan:     #00f5ff;
+  --green:    #00ff88;
+  --red:      #ff2d55;
+  --amber:    #ffb800;
+  --purple:   #b060ff;
+  --text:     #c8d8f0;
+  --muted:    #4a6080;
+  --font-mono: 'Share Tech Mono', monospace;
+  --font-ui:   'Exo 2', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── SCANLINE OVERLAY ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 2px,
+    rgba(0,245,255,0.015) 2px, rgba(0,245,255,0.015) 4px
+  );
+  pointer-events: none; z-index: 9999;
+}
+
+/* ── GRID BACKGROUND ── */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+
+.app { position: relative; z-index: 1; }
+
+/* ── HEADER ── */
+header {
+  padding: 1.5rem 2rem;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: linear-gradient(90deg, rgba(0,245,255,0.05), transparent);
+  position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(20px);
+}
+
+.logo {
+  display: flex; align-items: center; gap: 1rem;
+}
+
+.logo-icon {
+  width: 44px; height: 44px;
+  border: 2px solid var(--cyan);
+  border-radius: 10px;
+  display: grid; place-items: center;
+  font-size: 1.4rem;
+  box-shadow: 0 0 20px rgba(0,245,255,0.3), inset 0 0 20px rgba(0,245,255,0.05);
+  animation: pulse-border 3s ease-in-out infinite;
+}
+
+@keyframes pulse-border {
+  0%,100% { box-shadow: 0 0 20px rgba(0,245,255,0.3), inset 0 0 20px rgba(0,245,255,0.05); }
+  50%      { box-shadow: 0 0 40px rgba(0,245,255,0.6), inset 0 0 30px rgba(0,245,255,0.1); }
+}
+
+.logo-text h1 { font-size: 1.2rem; font-weight: 700; color: var(--cyan); letter-spacing: 2px; }
+.logo-text p  { font-family: var(--font-mono); font-size: 0.65rem; color: var(--muted); }
+
+.header-status {
+  display: flex; align-items: center; gap: 0.5rem;
+  font-family: var(--font-mono); font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted);
+  transition: all 0.3s;
+}
+.status-dot.active   { background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 1s infinite; }
+.status-dot.training { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: blink 0.5s infinite; }
+.status-dot.error    { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ── NAV TABS ── */
+nav {
+  display: flex; gap: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0 2rem;
+  background: var(--surface);
+}
+
+.tab {
+  padding: 0.9rem 1.5rem;
+  font-family: var(--font-mono); font-size: 0.78rem;
+  color: var(--muted);
+  cursor: pointer; border: none; background: none;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tab:hover  { color: var(--cyan); }
+.tab.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+
+/* ── MAIN LAYOUT ── */
+main { padding: 2rem; max-width: 1400px; margin: 0 auto; }
+
+.page { display: none; }
+.page.active { display: block; }
+
+/* ── SECTION TITLE ── */
+.section-title {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--cyan);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 1.5rem;
+  display: flex; align-items: center; gap: 1rem;
+}
+.section-title::after {
+  content: '';
+  flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--border), transparent);
+}
+
+/* ── CARDS ── */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.card:hover { border-color: rgba(0,245,255,0.3); }
+.card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0,245,255,0.4), transparent);
+}
+
+.card-title {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+}
+
+/* ── GRID LAYOUTS ── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5rem; }
+.grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 1rem; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); gap: 1rem; }
+
+/* ── METRIC CARDS ── */
+.metric-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.2rem;
+  text-align: center;
+  position: relative; overflow: hidden;
+}
+.metric-card .value {
+  font-size: 2rem; font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(135deg, var(--cyan), var(--purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.metric-card .label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-top: 0.4rem;
+}
+
+/* ── DATASET UPLOAD ── */
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  padding: 3rem 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s;
+  background: var(--panel);
+  position: relative;
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--cyan);
+  background: rgba(0,245,255,0.03);
+  box-shadow: 0 0 30px rgba(0,245,255,0.1);
+}
+.upload-zone input { display: none; }
+.upload-icon { font-size: 3rem; margin-bottom: 1rem; }
+.upload-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem; }
+.upload-sub { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+
+/* ── FILE LIST ── */
+.file-item {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.file-item:hover { border-color: var(--cyan); }
+.file-item.selected { border-color: var(--cyan); background: rgba(0,245,255,0.05); }
+.file-item .file-icon { font-size: 1.4rem; }
+.file-item .file-name { flex: 1; font-size: 0.85rem; font-weight: 600; }
+.file-item .file-size { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }
+
+/* ── CONTROLS ── */
+.control-group { margin-bottom: 1.2rem; }
+.control-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+  display: block;
+}
+
+.select-group { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.select-btn {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.select-btn:hover   { border-color: var(--cyan); color: var(--cyan); }
+.select-btn.active  { border-color: var(--cyan); background: rgba(0,245,255,0.1); color: var(--cyan); }
+
+/* ── BUTTONS ── */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  border: none; border-radius: 8px;
+  font-family: var(--font-mono); font-size: 0.8rem;
+  letter-spacing: 1px; text-transform: uppercase;
+  cursor: pointer; transition: all 0.2s;
+}
+.btn-primary {
+  background: linear-gradient(135deg, rgba(0,245,255,0.2), rgba(176,96,255,0.2));
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, rgba(0,245,255,0.35), rgba(176,96,255,0.35));
+  box-shadow: 0 0 20px rgba(0,245,255,0.3);
+}
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-danger  {
+  background: rgba(255,45,85,0.1);
+  border: 1px solid var(--red);
+  color: var(--red);
+}
+.btn-success {
+  background: rgba(0,255,136,0.1);
+  border: 1px solid var(--green);
+  color: var(--green);
+}
+
+/* ── PROGRESS BAR ── */
+.progress-wrap {
+  background: var(--surface);
+  border-radius: 999px;
+  height: 6px; overflow: hidden;
+  margin-top: 1rem;
+}
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--purple));
+  border-radius: 999px;
+  transition: width 0.5s ease;
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+/* ── TERMINAL LOG ── */
+.terminal {
+  background: #020408;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+  height: 240px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.7;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.log-info    { color: var(--text); }
+.log-success { color: var(--green); }
+.log-warn    { color: var(--amber); }
+.log-error   { color: var(--red); }
+.log-time    { color: var(--muted); margin-right: 0.5rem; }
+
+/* ── RESULTS TABLE ── */
+.results-table {
+  width: 100%; border-collapse: collapse;
+  font-family: var(--font-mono); font-size: 0.78rem;
+}
+.results-table th {
+  text-align: left;
+  padding: 0.6rem 1rem;
+  color: var(--cyan);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.68rem; letter-spacing: 1.5px; text-transform: uppercase;
+}
+.results-table td {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid rgba(26,37,64,0.5);
+  color: var(--text);
+}
+.results-table tr:hover td { background: rgba(0,245,255,0.02); }
+.results-table .best { color: var(--cyan); font-weight: 700; }
+
+/* ── PLOTS ── */
+.plot-img {
+  width: 100%; border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #020408;
+  display: block;
+}
+.plot-placeholder {
+  width: 100%; height: 300px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  color: var(--muted);
+  font-family: var(--font-mono); font-size: 0.75rem;
+}
+
+/* ── FIREWALL INSPECT ── */
+.input-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+
+.field {
+  display: flex; flex-direction: column; gap: 0.3rem;
+}
+.field label {
+  font-family: var(--font-mono); font-size: 0.65rem;
+  color: var(--muted); letter-spacing: 1px; text-transform: uppercase;
+}
+.field input, .field select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  font-family: var(--font-mono); font-size: 0.8rem;
+  min-width: 140px;
+  transition: border-color 0.2s;
+}
+.field input:focus, .field select:focus {
+  outline: none; border-color: var(--cyan);
+}
+
+.verdict-box {
+  padding: 2rem;
+  border-radius: 12px;
+  text-align: center;
+  border: 2px solid var(--border);
+  transition: all 0.4s;
+}
+.verdict-box.ALLOW  { border-color: var(--green); background: rgba(0,255,136,0.05); }
+.verdict-box.BLOCK  { border-color: var(--red);   background: rgba(255,45,85,0.05); }
+.verdict-box.LOG    { border-color: var(--amber);  background: rgba(255,184,0,0.05); }
+
+.verdict-action {
+  font-size: 2.5rem; font-weight: 900; letter-spacing: 4px;
+}
+.verdict-action.ALLOW { color: var(--green); text-shadow: 0 0 20px var(--green); }
+.verdict-action.BLOCK { color: var(--red);   text-shadow: 0 0 20px var(--red); }
+.verdict-action.LOG   { color: var(--amber);  text-shadow: 0 0 20px var(--amber); }
+
+.verdict-prob { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; }
+.verdict-note { font-size: 0.85rem; color: var(--text); margin-top: 0.75rem; }
+
+/* ── FW STATS ── */
+.fw-stat {
+  text-align: center; padding: 1rem;
+}
+.fw-stat .num { font-size: 2.2rem; font-weight: 900; }
+.fw-stat .lbl { font-family: var(--font-mono); font-size: 0.65rem; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+.num.allow  { color: var(--green); }
+.num.block  { color: var(--red); }
+.num.log    { color: var(--amber); }
+
+/* ── GLOW BADGES ── */
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+  font-family: var(--font-mono); font-size: 0.65rem;
+  letter-spacing: 1px; text-transform: uppercase;
+}
+.badge-cyan   { background: rgba(0,245,255,0.1); color: var(--cyan); border: 1px solid rgba(0,245,255,0.3); }
+.badge-green  { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+.badge-purple { background: rgba(176,96,255,0.1); color: var(--purple); border: 1px solid rgba(176,96,255,0.3); }
+
+/* ── MISC ── */
+.mt-1 { margin-top: 0.5rem; }
+.mt-2 { margin-top: 1rem; }
+.mt-3 { margin-top: 1.5rem; }
+.gap-1 { gap: 0.5rem; }
+.flex  { display: flex; }
+.items-center { align-items: center; }
+
+.slider-wrap { display: flex; align-items: center; gap: 1rem; }
+.slider-wrap input[type=range] {
+  flex: 1; accent-color: var(--cyan);
+}
+.slider-val { font-family: var(--font-mono); font-size: 0.8rem; color: var(--cyan); min-width: 80px; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡️</div>
+    <div class="logo-text">
+      <h1>INTELLIGENT FIREWALL SYSTEM</h1>
+      <p>ML-POWERED NETWORK INTRUSION DETECTION &nbsp;|&nbsp; v1.0.0</p>
+    </div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusLabel">IDLE</span>
+  </div>
+</header>
+
+<!-- NAV -->
+<nav>
+  <button class="tab active" onclick="showPage('train')">⚙ Train</button>
+  <button class="tab" onclick="showPage('results')">📊 Results</button>
+  <button class="tab" onclick="showPage('plots')">📈 Plots</button>
+  <button class="tab" onclick="showPage('firewall')">🔥 Firewall</button>
+</nav>
+
+<main>
+
+<!-- ════════════════════════════════ TRAIN PAGE ══════════════════════════ -->
+<div class="page active" id="page-train">
+  <div class="section-title">Dataset & Training Configuration</div>
+
+  <div class="grid-2">
+
+    <!-- LEFT: Dataset -->
+    <div>
+      <div class="card">
+        <div class="card-title">📁 Upload Dataset</div>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+          <input type="file" id="fileInput" accept=".csv,.txt" onchange="handleFileSelect(event)"/>
+          <div class="upload-icon">⬆️</div>
+          <div class="upload-title">Drop dataset file here</div>
+          <div class="upload-sub mt-1">CIC-IDS-2017 · UNSW-NB15 · NSL-KDD · CSV/TXT</div>
+          <div id="uploadStatus" class="mt-2" style="font-family:var(--font-mono);font-size:0.75rem;color:var(--muted)"></div>
+        </div>
+
+        <div class="mt-2">
+          <div class="card-title">📂 Available Files</div>
+          <div id="fileList" style="display:flex;flex-direction:column;gap:0.5rem;max-height:280px;overflow-y:auto"></div>
+        </div>
+
+        <div class="mt-2">
+          <div class="card-title">🔬 Or Generate Synthetic Data</div>
+          <div class="slider-wrap">
+            <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--muted)">Samples:</span>
+            <input type="range" id="synthSlider" min="10000" max="100000" step="5000" value="50000"
+                   oninput="document.getElementById('synthVal').textContent=this.value.toLocaleString()"/>
+            <span class="slider-val" id="synthVal">50,000</span>
+          </div>
+          <button class="btn btn-success mt-1" onclick="generateSynthetic()" style="width:100%;margin-top:0.75rem">
+            ⚡ Generate Synthetic Dataset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Config + Run -->
+    <div style="display:flex;flex-direction:column;gap:1rem;">
+      <div class="card">
+        <div class="card-title">⚙ Model Selection</div>
+        <div class="select-group" id="modelGroup">
+          <button class="select-btn active" data-val="all"       onclick="selectModel(this)">All Models</button>
+          <button class="select-btn"        data-val="rf"        onclick="selectModel(this)">Random Forest</button>
+          <button class="select-btn"        data-val="lr"        onclick="selectModel(this)">Logistic Regression</button>
+          <button class="select-btn"        data-val="svm"       onclick="selectModel(this)">SVM</button>
+        </div>
+
+        <div class="control-group mt-2">
+          <label class="control-label">Dataset Format (auto-detect if unsure)</label>
+          <div class="select-group" id="fmtGroup">
+            <button class="select-btn active" data-val="auto"      onclick="selectFmt(this)">Auto Detect</button>
+            <button class="select-btn"        data-val="cicids"    onclick="selectFmt(this)">CIC-IDS-2017</button>
+            <button class="select-btn"        data-val="unsw"      onclick="selectFmt(this)">UNSW-NB15</button>
+            <button class="select-btn"        data-val="nslkdd"    onclick="selectFmt(this)">NSL-KDD</button>
+            <button class="select-btn"        data-val="synthetic" onclick="selectFmt(this)">Synthetic</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Max Training Samples (blank = use all)</label>
+          <div class="slider-wrap">
+            <input type="range" id="maxSamplesSlider" min="5000" max="200000" step="5000" value="50000"
+                   oninput="document.getElementById('maxSamplesVal').textContent=parseInt(this.value).toLocaleString()"/>
+            <span class="slider-val" id="maxSamplesVal">50,000</span>
+          </div>
+          <label class="control-label mt-1">
+            <input type="checkbox" id="capCheck" style="accent-color:var(--cyan)"> Enable sample cap (faster training)
+          </label>
+        </div>
+      </div>
+
+      <div class="card" id="selectedDatasetCard" style="border-color:rgba(0,245,255,0.2)">
+        <div class="card-title">📌 Selected Dataset</div>
+        <div id="selectedDatasetInfo" style="font-family:var(--font-mono);font-size:0.8rem;color:var(--muted)">
+          No dataset selected. Upload a file or generate synthetic data.
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="trainBtn" onclick="startTraining()"
+              style="width:100%;justify-content:center;font-size:0.9rem;padding:1rem">
+        ▶&nbsp; START TRAINING
+      </button>
+    </div>
+  </div>
+
+  <!-- TRAINING PROGRESS -->
+  <div class="mt-3">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="card-title">🖥 Training Log</div>
+        <span id="progressPct" style="font-family:var(--font-mono);font-size:0.8rem;color:var(--cyan)">0%</span>
+      </div>
+      <div class="progress-wrap mt-1">
+        <div class="progress-bar" id="progressBar" style="width:0%"></div>
+      </div>
+      <div class="terminal mt-2" id="termLog">
+        <span class="log-info">System ready. Select a dataset and start training.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════ RESULTS PAGE ════════════════════════ -->
+<div class="page" id="page-results">
+  <div class="section-title">Model Performance Metrics</div>
+
+  <div id="noResults" style="text-align:center;padding:4rem;color:var(--muted);font-family:var(--font-mono)">
+    No results yet. Train models first.
+  </div>
+
+  <div id="resultsContent" style="display:none">
+    <!-- Overview stats -->
+    <div class="grid-4 mb-3" id="overviewCards"></div>
+
+    <!-- Metrics table -->
+    <div class="card mt-2">
+      <div class="card-title">📋 Detailed Metrics — All Models</div>
+      <table class="results-table">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Accuracy</th>
+            <th>Precision</th>
+            <th>Recall</th>
+            <th>F1-Score</th>
+            <th>ROC-AUC</th>
+          </tr>
+        </thead>
+        <tbody id="metricsBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Firewall stats -->
+    <div class="card mt-2">
+      <div class="card-title">🔥 Firewall Simulation Summary</div>
+      <div class="grid-3" id="fwStatsGrid"></div>
+    </div>
+
+    <!-- Dataset info -->
+    <div class="grid-3 mt-2">
+      <div class="card"><div class="card-title">📦 Dataset</div><div id="dsInfo" style="font-family:var(--font-mono);font-size:0.8rem"></div></div>
+      <div class="card"><div class="card-title">🔢 Features</div><div id="featInfo" style="font-family:var(--font-mono);font-size:2rem;font-weight:900;color:var(--cyan)"></div></div>
+      <div class="card"><div class="card-title">✅ Best Model</div><div id="bestInfo" style="font-family:var(--font-mono);font-size:1rem;color:var(--green)"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════ PLOTS PAGE ══════════════════════════ -->
+<div class="page" id="page-plots">
+  <div class="section-title">Visualisations & Plots</div>
+
+  <div id="noPlotsMsg" style="text-align:center;padding:4rem;color:var(--muted);font-family:var(--font-mono)">
+    Plots will appear here after training.
+  </div>
+
+  <div id="plotsContent" style="display:none">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">📈 ROC Curves — All Models</div>
+        <img class="plot-img" id="plotRoc" src="" alt="ROC Curves"/>
+      </div>
+      <div class="card">
+        <div class="card-title">📊 Model Comparison</div>
+        <img class="plot-img" id="plotComparison" src="" alt="Model Comparison"/>
+      </div>
+    </div>
+    <div class="mt-2">
+      <div class="card">
+        <div class="card-title">🌲 Feature Importance</div>
+        <img class="plot-img" id="plotFeatureImp" src="" alt="Feature Importance"/>
+      </div>
+    </div>
+    <div class="mt-2">
+      <div class="card-title mt-2">🟦 Confusion Matrices</div>
+      <div class="grid-auto mt-1" id="confusionGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════ FIREWALL PAGE ═══════════════════════ -->
+<div class="page" id="page-firewall">
+  <div class="section-title">Live Packet Inspector</div>
+
+  <div class="grid-2">
+    <!-- Input form -->
+    <div class="card">
+      <div class="card-title">🔍 Packet Features</div>
+
+      <div class="input-row">
+        <div class="field">
+          <label>Source IP</label>
+          <input type="text" id="fw_src_ip" value="192.168.1.100" placeholder="192.168.1.100"/>
+        </div>
+        <div class="field">
+          <label>Dest IP</label>
+          <input type="text" id="fw_dst_ip" value="10.0.0.1" placeholder="10.0.0.1"/>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <div class="field">
+          <label>Protocol</label>
+          <select id="fw_protocol">
+            <option>tcp</option><option>udp</option><option>icmp</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Service</label>
+          <select id="fw_service">
+            <option>http</option><option>ftp</option><option>smtp</option>
+            <option>ssh</option><option>dns</option><option>telnet</option>
+            <option>private</option><option>other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Flag</label>
+          <select id="fw_flag">
+            <option>SF</option><option>S0</option><option>REJ</option>
+            <option>RSTO</option><option>SH</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <div class="field">
+          <label>Src Bytes</label>
+          <input type="number" id="fw_src_bytes" value="0" min="0"/>
+        </div>
+        <div class="field">
+          <label>Dst Bytes</label>
+          <input type="number" id="fw_dst_bytes" value="0" min="0"/>
+        </div>
+        <div class="field">
+          <label>Duration (s)</label>
+          <input type="number" id="fw_duration" value="0" min="0"/>
+        </div>
+      </div>
+
+      <div class="input-row">
+        <div class="field">
+          <label>Serror Rate</label>
+          <input type="number" id="fw_serror_rate" value="0" min="0" max="1" step="0.01"/>
+        </div>
+        <div class="field">
+          <label>Rerror Rate</label>
+          <input type="number" id="fw_rerror_rate" value="0" min="0" max="1" step="0.01"/>
+        </div>
+        <div class="field">
+          <label>Count</label>
+          <input type="number" id="fw_count" value="1" min="1"/>
+        </div>
+      </div>
+
+      <!-- Quick presets -->
+      <div class="card-title mt-2">⚡ Quick Presets</div>
+      <div class="select-group mt-1">
+        <button class="select-btn" onclick="applyPreset('normal')">Normal Traffic</button>
+        <button class="select-btn" onclick="applyPreset('dos')">DoS Attack</button>
+        <button class="select-btn" onclick="applyPreset('probe')">Port Scan</button>
+        <button class="select-btn" onclick="applyPreset('r2l')">Brute Force</button>
+      </div>
+
+      <button class="btn btn-primary mt-2" onclick="inspectPacket()" style="width:100%;justify-content:center">
+        🔍 INSPECT PACKET
+      </button>
+    </div>
+
+    <!-- Verdict -->
+    <div style="display:flex;flex-direction:column;gap:1rem">
+      <div class="verdict-box" id="verdictBox">
+        <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--muted);letter-spacing:2px">
+          AWAITING INSPECTION
+        </div>
+        <div style="font-size:3rem;margin:1rem 0">🛡️</div>
+        <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--muted)">
+          Configure a packet and click Inspect
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">ℹ️ Decision Logic</div>
+        <div style="font-family:var(--font-mono);font-size:0.75rem;line-height:2">
+          <div><span style="color:var(--green)">▐ ALLOW </span> P(attack) &lt; 0.30</div>
+          <div><span style="color:var(--amber)">▐ LOG   </span> P(attack) 0.30 – 0.60</div>
+          <div><span style="color:var(--red)">▐ BLOCK </span> P(attack) ≥ 0.60</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+let selectedDatasetPath = null;
+let selectedModel       = "all";
+let selectedFmt         = "auto";
+let pollingInterval     = null;
+let trainingDone        = false;
+
+// ── Tab navigation ────────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ── File upload ───────────────────────────────────────────────────────────
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', ()=> zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadFile(file);
+});
+
+function handleFileSelect(e) { uploadFile(e.target.files[0]); }
+
+async function uploadFile(file) {
+  const status = document.getElementById('uploadStatus');
+  status.textContent = `Uploading ${file.name} (${(file.size/1e6).toFixed(1)} MB)...`;
+  status.style.color = 'var(--amber)';
+  const fd = new FormData();
+  fd.append('file', file);
+  const res  = await fetch('/api/upload', { method:'POST', body: fd });
+  const data = await res.json();
+  if (data.success) {
+    status.textContent = `✓ Uploaded: ${data.filename} (${data.size_mb} MB)`;
+    status.style.color = 'var(--green)';
+    loadFileList();
+  } else {
+    status.textContent = `✗ Error: ${data.error}`;
+    status.style.color = 'var(--red)';
+  }
+}
+
+async function loadFileList() {
+  const list = await (await fetch('/api/files')).json();
+  const el   = document.getElementById('fileList');
+  if (!list.length) {
+    el.innerHTML = '<div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--muted);padding:0.5rem">No files found.</div>';
+    return;
+  }
+  el.innerHTML = list.map(f => `
+    <div class="file-item" onclick="selectFile('${f.path}', '${f.name}', this)">
+      <span class="file-icon">📄</span>
+      <span class="file-name">${f.name}</span>
+      <span class="file-size">${f.size_mb} MB</span>
+    </div>`).join('');
+}
+
+function selectFile(path, name, el) {
+  document.querySelectorAll('.file-item').forEach(i=>i.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedDatasetPath = path;
+  document.getElementById('selectedDatasetInfo').innerHTML =
+    `<div style="color:var(--cyan)">${name}</div><div style="color:var(--muted);margin-top:0.3rem">${path}</div>`;
+}
+
+async function generateSynthetic() {
+  const n = parseInt(document.getElementById('synthSlider').value);
+  appendLog(`Generating ${n.toLocaleString()} synthetic records...`, 'info');
+  const res  = await fetch('/api/generate_synthetic', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({samples: n})
+  });
+  const data = await res.json();
+  if (data.success) {
+    appendLog(`Synthetic dataset ready: ${data.path}`, 'success');
+    loadFileList();
+  } else {
+    appendLog(`Error: ${data.error}`, 'error');
+  }
+}
+
+// ── Model / format selection ───────────────────────────────────────────────
+function selectModel(btn) {
+  document.querySelectorAll('#modelGroup .select-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedModel = btn.dataset.val;
+}
+function selectFmt(btn) {
+  document.querySelectorAll('#fmtGroup .select-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedFmt = btn.dataset.val;
+}
+
+// ── Training ───────────────────────────────────────────────────────────────
+async function startTraining() {
+  const path = selectedDatasetPath;
+  let maxSamples = null;
+  if (document.getElementById('capCheck').checked) {
+    maxSamples = parseInt(document.getElementById('maxSamplesSlider').value);
+  }
+  document.getElementById('termLog').innerHTML = '';
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('progressPct').textContent = '0%';
+  document.getElementById('trainBtn').disabled = true;
+
+  const body = {
+    dataset_path: path,
+    model:        selectedModel,
+    dataset_name: selectedFmt,
+    max_samples:  maxSamples,
+  };
+
+  const res = await fetch('/api/train', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (data.error) {
+    appendLog('Error: ' + data.error, 'error');
+    document.getElementById('trainBtn').disabled = false;
+    return;
+  }
+
+  startPolling();
+  startSSE();
+}
+
+function startSSE() {
+  const src = new EventSource('/api/stream');
+  src.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.ping) return;
+    appendLog(d.msg, d.level);
+    if (d.level === 'success' && d.msg.includes('complete')) {
+      src.close();
+    }
+  };
+}
+
+function startPolling() {
+  if (pollingInterval) clearInterval(pollingInterval);
+  pollingInterval = setInterval(pollStatus, 1500);
+}
+
+async function pollStatus() {
+  const res  = await fetch('/api/status');
+  const data = await res.json();
+  const dot  = document.getElementById('statusDot');
+  const lbl  = document.getElementById('statusLabel');
+
+  document.getElementById('progressBar').style.width = data.progress + '%';
+  document.getElementById('progressPct').textContent  = data.progress + '%';
+
+  if (data.status === 'training') {
+    dot.className = 'status-dot training'; lbl.textContent = 'TRAINING';
+  } else if (data.status === 'done') {
+    dot.className = 'status-dot active'; lbl.textContent = 'READY';
+    clearInterval(pollingInterval);
+    document.getElementById('trainBtn').disabled = false;
+    if (!trainingDone) { trainingDone = true; updateResults(data.results); }
+  } else if (data.status === 'error') {
+    dot.className = 'status-dot error'; lbl.textContent = 'ERROR';
+    clearInterval(pollingInterval);
+    document.getElementById('trainBtn').disabled = false;
+  }
+}
+
+function appendLog(msg, level='info') {
+  const term = document.getElementById('termLog');
+  const t    = new Date().toTimeString().slice(0,8);
+  const div  = document.createElement('div');
+  div.innerHTML = `<span class="log-time">[${t}]</span><span class="log-${level}">${msg}</span>`;
+  term.appendChild(div);
+  term.scrollTop = term.scrollHeight;
+}
+
+// ── Results population ─────────────────────────────────────────────────────
+function updateResults(r) {
+  if (!r || !Object.keys(r.metrics||{}).length) return;
+  document.getElementById('noResults').style.display    = 'none';
+  document.getElementById('resultsContent').style.display = 'block';
+  document.getElementById('noPlotsMsg').style.display   = 'none';
+  document.getElementById('plotsContent').style.display = 'block';
+
+  // Overview cards
+  const metrics = r.metrics;
+  const models  = Object.keys(metrics);
+  const bestF1  = Math.max(...models.map(m=>metrics[m].f1_score||0));
+  const bestModel = models.find(m=>(metrics[m].f1_score||0)===bestF1) || models[0];
+  const bestMetrics = metrics[bestModel];
+
+  document.getElementById('overviewCards').innerHTML = [
+    { label:'Best Accuracy', value: ((bestMetrics.accuracy||0)*100).toFixed(2)+'%' },
+    { label:'Best F1-Score', value: (bestF1*100).toFixed(2)+'%' },
+    { label:'Best ROC-AUC',  value: (bestMetrics.roc_auc||0).toFixed(4) },
+    { label:'Models Trained',value: models.length },
+  ].map(c=>`<div class="metric-card"><div class="value">${c.value}</div><div class="label">${c.label}</div></div>`).join('');
+
+  // Metrics table
+  const tbody = document.getElementById('metricsBody');
+  tbody.innerHTML = models.map(m => {
+    const mv = metrics[m];
+    const isBest = m === bestModel;
+    return `<tr>
+      <td><b${isBest?' style="color:var(--cyan)"':''}>${m}</b>${isBest?' <span class="badge badge-cyan">BEST</span>':''}</td>
+      <td class="${isBest?'best':''}">${((mv.accuracy||0)*100).toFixed(2)}%</td>
+      <td class="${isBest?'best':''}">${((mv.precision||0)*100).toFixed(2)}%</td>
+      <td class="${isBest?'best':''}">${((mv.recall||0)*100).toFixed(2)}%</td>
+      <td class="${isBest?'best':''}">${((mv.f1_score||0)*100).toFixed(2)}%</td>
+      <td class="${isBest?'best':''}">${(mv.roc_auc||0).toFixed(4)}</td>
+    </tr>`;
+  }).join('');
+
+  // Firewall stats
+  const fw = r.fw_stats || {};
+  document.getElementById('fwStatsGrid').innerHTML = `
+    <div class="fw-stat"><div class="num allow">${(fw.allowed||0).toLocaleString()}</div><div class="lbl">Allowed</div></div>
+    <div class="fw-stat"><div class="num log">${(fw.logged||0).toLocaleString()}</div><div class="lbl">Flagged</div></div>
+    <div class="fw-stat"><div class="num block">${(fw.blocked||0).toLocaleString()}</div><div class="lbl">Blocked</div></div>`;
+
+  // Dataset info
+  document.getElementById('dsInfo').innerHTML =
+    `<div style="color:var(--cyan)">${r.dataset||'—'}</div>
+     <div style="color:var(--muted);margin-top:0.5rem">Train: ${(r.n_train||0).toLocaleString()} rows</div>
+     <div style="color:var(--muted)">Test: ${(r.n_test||0).toLocaleString()} rows</div>`;
+  document.getElementById('featInfo').textContent = r.n_features || '—';
+  document.getElementById('bestInfo').innerHTML =
+    `<div style="color:var(--green);font-size:1.1rem">${bestModel}</div>
+     <div style="color:var(--muted);margin-top:0.3rem;font-size:0.75rem">F1: ${(bestF1*100).toFixed(2)}%</div>`;
+
+  // Plots
+  const plots = r.plots || {};
+  const ts = '?t=' + Date.now();
+  if (plots.roc)        document.getElementById('plotRoc').src        = plots.roc + ts;
+  if (plots.comparison) document.getElementById('plotComparison').src = plots.comparison + ts;
+  if (plots.feature_imp)document.getElementById('plotFeatureImp').src  = plots.feature_imp + ts;
+
+  if (plots.confusion) {
+    document.getElementById('confusionGrid').innerHTML = Object.entries(plots.confusion)
+      .map(([name, url]) => `
+        <div class="card">
+          <div class="card-title">${name}</div>
+          <img class="plot-img" src="${url}${ts}" alt="${name} Confusion"/>
+        </div>`).join('');
+  }
+}
+
+// ── Firewall Inspector ─────────────────────────────────────────────────────
+const presets = {
+  normal: { protocol_type:'tcp', service:'http', src_bytes:5000, dst_bytes:3000, duration:10, serror_rate:0.01, rerror_rate:0.01, count:50,  src_ip:'192.168.1.50',  dst_ip:'93.184.216.34' },
+  dos:    { protocol_type:'tcp', service:'http', src_bytes:100,  dst_bytes:0,    duration:0,  serror_rate:0.95, rerror_rate:0.02, count:511, src_ip:'185.220.101.10', dst_ip:'192.168.1.1'  },
+  probe:  { protocol_type:'icmp',service:'other',src_bytes:28,   dst_bytes:0,    duration:1,  serror_rate:0.10, rerror_rate:0.30, count:256, src_ip:'10.10.10.10',    dst_ip:'192.168.0.1'  },
+  r2l:    { protocol_type:'tcp', service:'ftp',  src_bytes:1200, dst_bytes:800,  duration:50, serror_rate:0.02, rerror_rate:0.15, count:30,  src_ip:'203.0.113.5',    dst_ip:'192.168.1.10' },
+};
+
+function applyPreset(name) {
+  const p = presets[name];
+  document.getElementById('fw_protocol').value    = p.protocol_type;
+  document.getElementById('fw_service').value     = p.service;
+  document.getElementById('fw_src_bytes').value   = p.src_bytes;
+  document.getElementById('fw_dst_bytes').value   = p.dst_bytes;
+  document.getElementById('fw_duration').value    = p.duration;
+  document.getElementById('fw_serror_rate').value = p.serror_rate;
+  document.getElementById('fw_rerror_rate').value = p.rerror_rate;
+  document.getElementById('fw_count').value       = p.count;
+  document.getElementById('fw_src_ip').value      = p.src_ip;
+  document.getElementById('fw_dst_ip').value      = p.dst_ip;
+}
+
+async function inspectPacket() {
+  const body = {
+    src_ip: document.getElementById('fw_src_ip').value,
+    dst_ip: document.getElementById('fw_dst_ip').value,
+    features: {
+      protocol_type: document.getElementById('fw_protocol').value,
+      service:       document.getElementById('fw_service').value,
+      flag:          document.getElementById('fw_flag').value,
+      src_bytes:     parseInt(document.getElementById('fw_src_bytes').value)||0,
+      dst_bytes:     parseInt(document.getElementById('fw_dst_bytes').value)||0,
+      duration:      parseInt(document.getElementById('fw_duration').value)||0,
+      serror_rate:   parseFloat(document.getElementById('fw_serror_rate').value)||0,
+      rerror_rate:   parseFloat(document.getElementById('fw_rerror_rate').value)||0,
+      count:         parseInt(document.getElementById('fw_count').value)||1,
+    }
+  };
+
+  const res  = await fetch('/api/inspect', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const d = await res.json();
+  if (d.error) { alert('Error: ' + d.error); return; }
+
+  const box = document.getElementById('verdictBox');
+  box.className = 'verdict-box ' + d.action;
+  box.innerHTML = `
+    <div class="verdict-action ${d.action}">${d.action}</div>
+    <div class="verdict-prob">P(attack) = ${d.attack_proba.toFixed(4)} &nbsp;|&nbsp; ${d.source_ip} → ${d.dest_ip}</div>
+    <div class="verdict-note">${d.note}</div>`;
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadFileList();
+</script>
+</body>
+</html>
